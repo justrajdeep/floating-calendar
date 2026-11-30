@@ -1,0 +1,48 @@
+# Verification — November 30, 2026
+
+- Python 3.13.18; PySide6 Essentials 6.12.0; PyInstaller 6.22.3; macOS arm64.
+- Offscreen checks passed: leap-day selection, month navigation, closing hides, reopening, pin persistence, saved size restoration, recovery from offscreen coordinates, Today and tray icon rendering.
+- Native macOS checks passed: system tray available, activation callbacks hide/show, closing leaves tray visible, pin/reopen and date refresh. These checks invoke callbacks programmatically; physical mouse interactions remain for user acceptance.
+- Native light-theme window rendering inspected. Dark-mode styling is implemented but not visually checked in the native dark appearance.
+- App bundle built successfully. `codesign --verify --deep --strict` passed; `LSUIElement` is true. Local ad-hoc signature, no public notarization.
+- App opened with macOS `open`. Startup-at-login was not configured.
+
+Output: `dist/Floating Calendar.app`.
+
+## Week-number update
+
+Enabled Qt ISO week numbers in the left column. Inspected the month rendering at the existing compact window size; January 2027 labels correctly transition from week 53 to week 1. Rebuilt the app, verified its signature and reopened it.
+
+## Top-row Today button
+
+Added Today between previous/next month buttons. Per user clarification, retained the bottom control as Go to date… with a date picker. Verified accepting February 29, 2028 jumps to that date/month; cancelling preserves the selection; top Today returns to the current date. Inspected the compact layout with both controls.
+
+## Clickable month and year
+
+Added a month-selection menu and a year picker with direct entry and step arrows. Checked month selection, changing the year while preserving the month, cancellation, and heading synchronization after Today. Inspected the compact layout using September 2032.
+
+## In-window pickers and font scaling
+
+Replaced the month menu and year dialog with in-window 12-month and 12-year grids. Year view includes validated direct year entry; navigation arrows change years/ranges depending on view. Verified selection transitions, typed-year validation, 100/9999 boundaries, Escape and Today. Checked proportional font/control scaling at 334×332 and 668×664 and shrink restoration.
+
+Native macOS normal/double-size picker layouts were also inspected. Footer controls remain separate; the app was rebuilt, its signature verified, and reopened.
+
+## Year-range arrows
+
+Added dedicated previous/next arrows beside the year-range label. Verified 2021–2032 → 2009–2020 → 2021–2032 → 2033–2044, selecting a year after paging, and disabled controls at minimum/maximum supported ranges. Inspected compact layout.
+
+## Visible picker exit
+
+Added ← Back to calendar below the heading in both month/year pickers. Verified it appears only in picker views and returns to dates without changing the displayed month/year. Inspected the compact year-picker layout.
+
+## Original-size reset
+
+Added Reset window size to the menu-bar context menu and Command-0 shortcut. Verified restoration from 668×664 to 334×332, including font scaling, in all three views without changing the current view.
+
+## Zoom shortcuts, menu and About
+
+Verified native Qt shortcut dispatch for Command-equals, Command-Shift-plus, Command-minus and Command-zero. The initial plus test exposed a shifted-key mismatch; explicit shifted bindings corrected it. Menu zoom/reset/Today actions passed. Separately verified and inspected the macOS modeless About dialog and menu rendering. Zoom-out respects minimum window dimensions.
+
+## Support and repository preparation
+
+Reused the creator’s established PayPal support link from aquarium-plant-skimmer in the menu/About, README and GitHub funding configuration. Four automated interaction checks passed, including a mocked browser-open check of the support action. No donation transaction or real browser launch was performed during testing.
