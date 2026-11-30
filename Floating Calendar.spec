@@ -34,5 +34,6 @@ coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='Floating 
 app = BUNDLE(coll, name='Floating Calendar.app', icon=None,
              bundle_identifier='local.rmondal.floating-calendar',
              info_plist={'LSUIElement': True, 'NSHighResolutionCapable': True,
+                         'LSMinimumSystemVersion': '14.0',
                          'CFBundleShortVersionString': APP_VERSION,
                          'NSHumanReadableCopyright': 'Personal calendar utility'})

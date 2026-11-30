@@ -5,11 +5,12 @@
 set -euo pipefail
 cd "${0:A:h:h}"
 
-if [[ ! -x .venv/bin/pyinstaller ]]; then
-    uv sync --python 3.13 --group build
-fi
-.venv/bin/pyinstaller 'Floating Calendar.spec' --noconfirm
-app_version=$(.venv/bin/python -c 'from app_metadata import APP_VERSION; print(APP_VERSION)')
+# Managed Python is portable; a Homebrew bottle may target only the builder's OS.
+UV_PROJECT_ENVIRONMENT=.venv-release UV_PYTHON_PREFERENCE=only-managed \
+    uv sync --python 3.11 --group build
+.venv-release/bin/pyinstaller 'Floating Calendar.spec' --noconfirm --clean
+.venv-release/bin/python scripts/verify_bundle.py 'dist/Floating Calendar.app'
+app_version=$(.venv-release/bin/python -c 'from app_metadata import APP_VERSION; print(APP_VERSION)')
 app_arch=$(uname -m)
 installer_path="$PWD/dist/Floating-Calendar-${app_version}-${app_arch}.dmg"
 staging_path=$(mktemp -d "${TMPDIR:-/tmp}/floating-calendar-installer.XXXXXX")

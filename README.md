@@ -57,7 +57,7 @@ zsh scripts/build_installer.sh
 
 Run the interaction checks with `uv run python checks/smoke_check.py`. These checks use a temporary preferences file and mock browser opening for the support link.
 
-PySide6 Essentials provides the Qt widgets and menu-bar integration. PyObjC ServiceManagement provides native login registration. PyInstaller bundles the interpreter and dependencies. The installer script creates a read-only DMG and portable SHA-256 checksum in `dist/`. No calendar APIs are used.
+PySide6 Essentials provides the Qt widgets and menu-bar integration. PyObjC ServiceManagement provides native login registration. PyInstaller bundles the interpreter and dependencies. The installer script uses a separate `.venv-release` with uv-managed Python 3.11 (not Homebrew Python), verifies every bundled Mach-O deployment target against macOS 14, and creates a read-only DMG plus portable SHA-256 checksum in `dist/`. No calendar APIs are used.
 
 ## Zoom and menu options
 
