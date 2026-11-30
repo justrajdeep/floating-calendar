@@ -46,3 +46,9 @@ Verified native Qt shortcut dispatch for Command-equals, Command-Shift-plus, Com
 ## Support and repository preparation
 
 Reused the creator’s established PayPal support link from aquarium-plant-skimmer in the menu/About, README and GitHub funding configuration. Four automated interaction checks passed, including a mocked browser-open check of the support action. No donation transaction or real browser launch was performed during testing.
+
+## Version 0.2.0: preferences, installer, license and screenshots
+
+Added calendar-window right-click, persisted Light/Dark/System appearance, opt-in native ServiceManagement launch registration, automatic 12-hour/startup and manual stable-release checks. Eight automated checks passed, including release filtering, invalid responses/timeouts, theme persistence and mocked login registration. Native theme switching and a context-menu event from the date grid passed; the live GitHub API was reached. Login registration was not enabled during tests, and an actual logout/login cycle has not been tested.
+
+Packaged a standalone Apple Silicon DMG and verified its image checksum, Applications shortcut, app version/metadata and ad-hoc signature. No Developer ID certificate is installed, so the build is not notarized and may need explicit first-launch approval in macOS. Added the user-selected GPL-3.0-only license, upstream notices and README screenshots (the supplied image plus clean native captures). Public-repository status was verified after the user changed it; update checks now try anonymous GitHub access first.

@@ -1,4 +1,6 @@
-"""Offline floating calendar. No event stores, accounts, or network requests."""
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 justrajdeep
+"""Standalone date viewer with optional GitHub release checks."""
 
 import os
 import sys
@@ -6,7 +8,7 @@ import sys
 os.environ.setdefault("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1")
 
 from PySide6.QtCore import QDate, QLocale, QRect, QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QIntValidator, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QIntValidator, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication, QCalendarWidget, QDateEdit, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu,
@@ -14,6 +16,9 @@ from PySide6.QtWidgets import (
 )
 
 SUPPORT_URL = "https://paypal.me/justrajdeep84"
+
+from app_metadata import APP_VERSION
+from app_services import LoginService, UpdateChecker
 
 
 class MonthGrid(QCalendarWidget):
@@ -63,6 +68,9 @@ class CalendarWindow(QWidget):
     def __init__(self, settings):
         super().__init__()
         self.settings = settings
+        self.appearance = settings.value("appearance", "system")
+        if self.appearance not in ("system", "light", "dark"):
+            self.appearance = "system"
         self.setWindowTitle("Floating Calendar")
         self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.WindowTitleHint |
                             Qt.WindowType.WindowCloseButtonHint)
@@ -206,7 +214,7 @@ class CalendarWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+-"), self, activated=lambda: self.zoom_window(1 / 1.1))
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=QApplication.instance().quit)
 
-        self.apply_theme()
+        self.set_appearance(self.appearance)
         QApplication.instance().styleHints().colorSchemeChanged.connect(lambda _: self.apply_theme())
         geometry = settings.value("geometry")
         if geometry is not None:
@@ -363,7 +371,8 @@ class CalendarWindow(QWidget):
         for button in (self.year_range_previous, self.year_range_next):
             button.setFixedSize(px(24), px(28))
         self.year_input.setFixedWidth(px(65))
-        dark = QApplication.instance().styleHints().colorScheme() == Qt.ColorScheme.Dark
+        dark = self.appearance == "dark" or (self.appearance == "system" and
+                QApplication.instance().styleHints().colorScheme() == Qt.ColorScheme.Dark)
         self.grid.dark = dark
         bg, fg, button, border = (("#20232b", "#f3f4f6", "#2c313c", "#414857") if dark else
                                   ("#fafbfc", "#242833", "#edf0f4", "#dce0e7"))
@@ -384,6 +393,17 @@ class CalendarWindow(QWidget):
                 selection-background-color: transparent; outline: none; border: none; }}
         """)
         self.grid.updateCells()
+
+    def set_appearance(self, appearance):
+        if appearance not in ("system", "light", "dark"):
+            return
+        self.appearance = appearance
+        self.settings.setValue("appearance", appearance)
+        self.settings.sync()
+        scheme = {"system": Qt.ColorScheme.Unknown, "light": Qt.ColorScheme.Light,
+                  "dark": Qt.ColorScheme.Dark}[appearance]
+        QApplication.instance().styleHints().setColorScheme(scheme)
+        self.apply_theme()
 
     def save_state(self):
         if not self._ready:
@@ -438,6 +458,11 @@ def tray_icon(day):
 class CalendarApp:
     def __init__(self, app, settings):
         self.app = app
+        self.settings = settings
+        self.login_service = LoginService()
+        self.updater = UpdateChecker(app)
+        self.updater.completed.connect(self.update_completed)
+        self.release_url = ""
         self.window = CalendarWindow(settings)
         self.tray = QSystemTrayIcon(tray_icon(QDate.currentDate().day()), app)
         self.tray.setToolTip("Floating Calendar — click to show or hide")
@@ -457,6 +482,28 @@ class CalendarApp:
         self.window.pin.toggled.connect(pin_action.setChecked)
         self.menu.addAction(pin_action)
         self.menu.addSeparator()
+        appearance_menu = self.menu.addMenu("Appearance")
+        self.appearance_group = QActionGroup(appearance_menu)
+        self.appearance_group.setExclusive(True)
+        for label, mode in (("System", "system"), ("Light", "light"), ("Dark", "dark")):
+            action = appearance_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(mode == self.window.appearance)
+            action.triggered.connect(lambda checked, m=mode: self.window.set_appearance(m) if checked else None)
+            self.appearance_group.addAction(action)
+        self.launch_action = self.menu.addAction("Launch at login")
+        self.launch_action.setCheckable(True)
+        self.launch_action.toggled.connect(self.set_launch_at_login)
+        self.refresh_login_status()
+        self.menu.addSeparator()
+        self.check_updates_action = self.menu.addAction("Check for updates…", lambda: self.check_updates(True))
+        self.auto_updates_action = self.menu.addAction("Automatically check for updates")
+        self.auto_updates_action.setCheckable(True)
+        self.auto_updates_action.setChecked(settings.value("auto_updates", True, type=bool))
+        self.auto_updates_action.toggled.connect(self.set_auto_updates)
+        self.release_action = self.menu.addAction("View available update…", self.open_release)
+        self.release_action.setVisible(False)
+        self.menu.addSeparator()
         self.menu.addAction("Buy me a coffee…", self.open_support)
         self.menu.addAction("About Floating Calendar", self.show_about)
         self.menu.addAction("Quit Floating Calendar", app.quit)
@@ -467,14 +514,92 @@ class CalendarApp:
         self.timer = QTimer(app)
         self.timer.timeout.connect(self.tick)
         self.timer.start(30_000)
+        self.update_timer = QTimer(self.updater)
+        self.update_timer.setInterval(12 * 60 * 60 * 1000)
+        self.update_timer.timeout.connect(lambda: self.check_updates(False))
+        self.startup_update_timer = QTimer(self.updater)
+        self.startup_update_timer.setSingleShot(True)
+        self.startup_update_timer.timeout.connect(lambda: self.check_updates(False))
+        if self.auto_updates_action.isChecked():
+            self.update_timer.start()
+            self.startup_update_timer.start(5000)
+        self.window.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.window.customContextMenuRequested.connect(lambda pos: self.show_menu(self.window.mapToGlobal(pos)))
+        self.window.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.window.grid.customContextMenuRequested.connect(lambda pos: self.show_menu(self.window.grid.mapToGlobal(pos)))
         self.app.aboutToQuit.connect(self.window.save_state)
+        self.app.aboutToQuit.connect(self.updater.shutdown)
 
     def activated(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Context:
-            self.visibility_action.setText("Hide Calendar" if self.window.isVisible() else "Show Calendar")
-            self.menu.popup(self.tray.geometry().bottomLeft())
+            self.show_menu(self.tray.geometry().bottomLeft())
         elif reason == QSystemTrayIcon.ActivationReason.Trigger:
             self.toggle_visibility()
+
+    def show_menu(self, position):
+        self.visibility_action.setText("Hide Calendar" if self.window.isVisible() else "Show Calendar")
+        self.refresh_login_status()
+        self.menu.popup(position)
+
+    def refresh_login_status(self):
+        try:
+            status = self.login_service.status()
+        except (RuntimeError, ImportError):
+            status = 3
+        self.launch_action.blockSignals(True)
+        self.launch_action.setChecked(status in (1, 2))
+        self.launch_action.setText("Launch at login (approval needed)" if status == 2 else "Launch at login")
+        self.launch_action.blockSignals(False)
+
+    def set_launch_at_login(self, enabled):
+        try:
+            status = self.login_service.set_enabled(enabled)
+        except RuntimeError as error:
+            self.refresh_login_status()
+            QMessageBox.warning(self.window, "Launch at login", str(error))
+            return
+        self.refresh_login_status()
+        if status == 2:
+            QMessageBox.information(self.window, "Launch at login",
+                                    "Allow Floating Calendar in System Settings → General → Login Items & Extensions.")
+
+    def set_auto_updates(self, enabled):
+        self.settings.setValue("auto_updates", enabled)
+        self.settings.sync()
+        if enabled:
+            self.update_timer.start()
+            self.check_updates(False)
+        else:
+            self.update_timer.stop()
+            self.startup_update_timer.stop()
+
+    def check_updates(self, manual=False):
+        self.check_updates_action.setEnabled(False)
+        self.check_updates_action.setText("Checking for updates…")
+        self.updater.check(manual)
+
+    def update_completed(self, status, message, url):
+        manual = self.updater.manual
+        self.updater.manual = False
+        self.check_updates_action.setEnabled(True)
+        self.check_updates_action.setText("Check for updates…")
+        if status != "error":
+            self.release_url = url
+            self.release_action.setVisible(status == "available")
+        if status == "available":
+            if manual:
+                choice = QMessageBox.question(self.window, "Update available", message + "\n\nOpen the release page?",
+                                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                if choice == QMessageBox.StandardButton.Yes:
+                    self.open_release()
+            else:
+                self.tray.showMessage("Floating Calendar update available", message + " Open the right-click menu to view it.")
+        elif manual:
+            QMessageBox.information(self.window, "Check for updates", message)
+
+    def open_release(self):
+        if self.release_url:
+            QDesktopServices.openUrl(QUrl(self.release_url))
 
     def toggle_visibility(self):
         if self.window.isVisible():
@@ -497,8 +622,8 @@ class CalendarApp:
     def show_about(self):
         self.show()
         QMessageBox.about(self.window, "About Floating Calendar",
-                          "<h3>Floating Calendar</h3><p>Version 0.1.0</p>"
-                          "<p>A movable, offline calendar for your Mac.</p>"
+                          f"<h3>Floating Calendar</h3><p>Version {APP_VERSION}</p>"
+                          "<p>A movable calendar for your Mac. Optional GitHub update checks.</p>"
                           "<p>Browse dates and week numbers, choose months and years, "
                           "and pin the window above other apps. No accounts or calendar connections.</p>"
                           "<p><b>Shortcuts</b><br>⌘+ / ⌘−: Zoom in / out<br>"
@@ -536,6 +661,7 @@ class CalendarApp:
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Floating Calendar")
+    app.setApplicationVersion(APP_VERSION)
     app.setOrganizationName("LocalTools")
     app.setQuitOnLastWindowClosed(False)
     app.setFont(QFont(".AppleSystemUIFont", 13))
