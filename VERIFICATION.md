@@ -58,3 +58,11 @@ Packaged a standalone Apple Silicon DMG and verified its image checksum, Applica
 A final Mach-O check caught that the Homebrew Python framework in the initial 0.2.0 installer targeted macOS 27, despite the app advertising macOS 14. The release was withdrawn to draft before final handoff. Release builds now use uv-managed Python 3.11.12 (runtime target macOS 11) in an isolated environment, set LSMinimumSystemVersion=14.0, and reject any bundled Mach-O slice requiring a newer OS. The target is validated by binary metadata; an actual macOS 14 machine has not been tested. Eight interaction checks also passed under the portable Python runtime.
 
 The final 0.2.1 release uses PySide6/Shiboken 6.8.3. All 40 bundled Mach-O files passed the deployment-target gate (highest target macOS 12); app metadata deliberately requires macOS 14+. Eight checks and native theme/context-menu/startup checks passed with managed Python 3.11.12. Qt 6.8 CPU detection must run outside the Codex sandbox because its hw.optional.neon sysctl is blocked there; this was an environment restriction, not an unsupported CPU.
+
+## Alfred/Finder reopen correction (0.2.2, December 1, 2026)
+
+Reproduced a native macOS `aevt/rapp` reopen event leaving the existing hidden window hidden. The single-instance socket only handled a second process, whereas LaunchServices normally reuses the running process. Added a retained native reopen handler, registered on the first event-loop turn after Qt completes its startup registration, to unhide/activate the application and show the existing window.
+
+`checks/native_reopen_check.py` sends real Apple events and verifies hidden-window restoration and repeated reopening while visible, using temporary settings. Both cases passed, along with the eight existing smoke checks under the release runtime. Physical interaction with Alfred has not been automated. The macOS tool window does not support minimization, so no native minimization result is claimed.
+
+Rebuilt the app and DMG with managed Python. All 44 bundled Mach-O files passed the deployment-target gate (highest target macOS 12), the image checksum verification passed, and the app passed strict deep signature verification. Reopened the packaged app successfully; its metadata reports 0.2.2.

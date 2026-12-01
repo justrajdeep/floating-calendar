@@ -13,6 +13,38 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from app_metadata import APP_VERSION, GITHUB_REPO
 
+_reopen_handler_class = None
+
+
+def install_reopen_handler(callback):
+    """Handle LaunchServices reopen events without replacing Qt's app delegate."""
+    if sys.platform != 'darwin':
+        return None
+    import objc
+    from AppKit import NSApplication
+    from Foundation import NSAppleEventManager, NSObject
+
+    global _reopen_handler_class
+    if _reopen_handler_class is None:
+        class FloatingCalendarReopenHandler(NSObject):
+            @objc.signature(b'v@:@@')
+            def handleReopen_withReplyEvent_(self, event, reply):
+                native_app = NSApplication.sharedApplication()
+                native_app.unhide_(None)
+                native_app.activateIgnoringOtherApps_(True)
+                QTimer.singleShot(0, self.callback)
+
+        _reopen_handler_class = FloatingCalendarReopenHandler
+    handler = _reopen_handler_class.alloc().init()
+    handler.callback = callback
+    # Qt registers its own Apple-event handlers while finishing startup. Install
+    # ours on the first event-loop turn so that registration cannot replace it.
+    def register():
+        NSAppleEventManager.sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID_(
+            handler, b'handleReopen:withReplyEvent:', int.from_bytes(b'aevt', 'big'), int.from_bytes(b'rapp', 'big'))
+    QTimer.singleShot(0, register)
+    return handler
+
 
 def stable_version(value):
     match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(value))

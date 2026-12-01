@@ -26,6 +26,8 @@ The current installer is for **Apple Silicon (M1 or later), macOS 14+**. It is l
 
 Open Floating Calendar from Applications (or `dist/Floating Calendar.app` when developing). Closing the window or pressing Escape hides it. Click the menu-bar calendar icon to show/hide it; right-click the icon or the calendar window for preferences and Quit. The window remains open when switching applications. Pin on top is optional. Window position, size and pin preference are saved locally.
 
+Launching the app again from Alfred or Finder brings the existing calendar window forward, including when it is hidden. It does not add another menu-bar icon.
+
 ISO week numbers appear down the left edge of the calendar. Use the top-row ‹ Today › controls to browse months or return to the current date. Command-T also returns to today. Select dates with the mouse or arrow keys. Quit explicitly with the menu-bar context menu or Command-Q while the window is focused.
 
 Click the month heading to replace the date grid with all 12 months. Click the year heading for a grid of 12 years and a small year-entry box (Enter or Go to select). Arrows beside the displayed year range browse backward/forward by 12 years. The top arrows also browse years in the month picker and 12-year ranges in the year picker. Selecting a month or year returns to the date grid. A visible ← Back to calendar button returns from either picker without changing the displayed month. Escape does the same before hiding the window.

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 SUPPORT_URL = "https://paypal.me/justrajdeep84"
 
 from app_metadata import APP_VERSION
-from app_services import LoginService, UpdateChecker
+from app_services import LoginService, UpdateChecker, install_reopen_handler
 
 
 class MonthGrid(QCalendarWidget):
@@ -641,6 +641,8 @@ class CalendarApp:
     def show(self):
         self.tick()
         self.window.ensure_on_screen()
+        if self.window.isMinimized():
+            self.window.showNormal()
         self.window.show()
         self.window.raise_()
         self.window.activateWindow()
@@ -679,6 +681,9 @@ def main():
     if not server.listen(name):
         raise RuntimeError(server.errorString())
     controller = CalendarApp(app, QSettings())
+    # Alfred/Finder normally reopen the existing process using a 'rapp' Apple
+    # event. The socket below only covers launches that start another process.
+    controller.reopen_handler = install_reopen_handler(controller.show)
 
     def incoming():
         while server.hasPendingConnections():
