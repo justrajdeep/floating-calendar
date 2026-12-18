@@ -21,6 +21,11 @@ from app_metadata import APP_VERSION
 from app_services import LoginService, UpdateChecker, install_reopen_handler
 
 
+def month_label(month):
+    locale = QLocale()
+    return f"{locale.monthName(month)} ({locale.toString(month)})"
+
+
 class MonthGrid(QCalendarWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -86,6 +91,7 @@ class CalendarWindow(QWidget):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
         header = QHBoxLayout()
+        header.setSpacing(3)
         heading = QHBoxLayout()
         heading.setSpacing(3)
         self.month_button = QPushButton()
@@ -133,7 +139,7 @@ class CalendarWindow(QWidget):
         months_layout.setContentsMargins(0, 4, 0, 4)
         self.month_choices = []
         for month in range(1, 13):
-            button = QPushButton(QLocale().monthName(month))
+            button = QPushButton(month_label(month))
             button.setCheckable(True)
             button.setObjectName("choice")
             button.clicked.connect(lambda checked=False, m=month: self.select_month(m))
@@ -228,7 +234,7 @@ class CalendarWindow(QWidget):
 
     def update_month(self, *_):
         date = QDate(self.grid.yearShown(), self.grid.monthShown(), 1)
-        self.month_button.setText(QLocale().toString(date, "MMMM"))
+        self.month_button.setText(month_label(date.month()))
         self.year_button.setText(str(date.year()))
         for month, button in enumerate(self.month_choices, start=1):
             button.setChecked(month == date.month())
